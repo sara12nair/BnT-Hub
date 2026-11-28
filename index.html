@@ -255,8 +255,8 @@ window.bntDisplayPhone=value=>{const raw=String(value??'').trim();let d=raw.repl
 
 window.bntCandidateModel=(()=>{
  const milestones=['Interested','Interview Attended','BOM Attended','Joined','Site Visited','P20 Submitted','Presentation Done'];
- const results=['Busy','NC','Call Back',...milestones,'Not Interested','Not Suitable','Wrong Number'];
- const normalize=v=>/^(NR|No Answer|No Response|Not Responding)$/i.test(v||'')?'NR':/^(LB|Line Busy)$/i.test(v||'')?'LB':/^(NC|Not Connected)$/i.test(v||'')?'NC':v||'';
+ const results=['LB','Call Back',...milestones,'Lost','Wrong Number'];
+ const normalize=v=>/^(Busy|NR|No Answer|No Response|Not Responding|NC|Not Connected|LB|Line Busy)$/i.test(v||'')?'LB':/^(NI|Not Interested|Lost|Not Suitable|Not Selected|Rejected|Failed|Dropped)$/i.test(v||'')?'Lost':/^Connected$/i.test(v||'')?'Interested':/^(On Hold|Hold|OH|Do Not Call|Archived|Closed)$/i.test(v||'')?'':v||'';
  const excludedStatus=value=>/^(?:Lost|Inactive|Not Interested|NI|Not Suitable|Not Selected|Wrong Number|WN|On Hold|OH|Rejected|Failed|Dropped)$/i.test(String(value||'').trim());
  const inactive=c=>!!(c.archived||c.doNotCall||c.noContact||c.optOut)||(c.categories||[]).includes('purged')
   ||/^Inactive$/i.test(c.activityStatus||'')
@@ -271,22 +271,16 @@ window.bntCandidateModel=(()=>{
 
 window.bntFollowupResults=(()=>{
  const entries=[
-  ['NR','No Response','No Answer','Not Responding'],
-  ['NC','Not Connected'],
-  ['LB','Line Busy'],
-  ['NI','Not Interested'],
+  ['LB','Line Busy','Busy','NR','No Response','No Answer','Not Responding','NC','Not Connected'],
+  ['Lost','Lost / Not Interested','Not Interested','NI'],
   ['CB','Call Back','Callback'],
-  ['INT','Interested'],
-  ['CON','Connected'],
+  ['INT','Interested','Connected','CON'],
   ['AP','Appointment Fixed'],
   ['PD','Presentation Done'],
   ['PR','Presentation Required'],
   ['SVD','Site Visit Done','Site Visited'],
   ['SV','Site Visit Planned'],
-  ['OH','On Hold','Hold'],
-  ['WN','Wrong Number'],
-  ['Busy','Busy'],
-  ['Lost','Lost']
+  ['WN','Wrong Number']
  ];
  const lookup=new Map(entries.flatMap(([code,label,...aliases])=>
   [...new Set([code,label,...aliases])].map(value=>[value.toLowerCase(),{code,label}])
@@ -296,7 +290,7 @@ window.bntFollowupResults=(()=>{
  const normalize=value=>{
   const raw=text(value),entry=lookup.get(raw.toLowerCase());
   if(/^Site Visited$/i.test(raw))return 'Site Visited';
-  return legacy(raw)||/^No result yet$/i.test(raw)?'':entry?(['NR','NC','LB'].includes(entry.code)?entry.code:entry.label):raw;
+  return legacy(raw)||/^(?:No result yet|On Hold|Hold|OH|Do Not Call|DNC|Archived|Closed|Inactive|Purged)$/i.test(raw)?'':entry?(entry.code==='LB'?'LB':entry.code==='INT'?'Interested':entry.code==='Lost'?'Lost':entry.label):raw;
  };
  const code=value=>{
   const raw=text(value);
@@ -336,7 +330,7 @@ window.bntFilters=(()=>{
   const firstResult=(...values)=>values.map(normalize).find(Boolean)||'';
   if(role==='Candidate'){
    const result=firstResult(r.callOutcome,r.outcome,r.realEstateOutcome,r.status,row.filterKey,row.result);
-   if(isLostResult(result))return result.startsWith('lost:')?result:'lost:'+result;
+   if(isLostResult(result))return 'lost:Lost';
    return result||'No result yet';
   }
   const raw=firstResult(r.callOutcome,r.callStatus,r.outcome,legacyResult(r.notes),r.status);
@@ -344,11 +338,10 @@ window.bntFilters=(()=>{
   const lost=/^(?:Not Interested|NI|Lost|Failed|Closed[ _-]Lost|Not Selected|Rejected|Dropped)$/i;
   const archivedLost=r.archived&&[r.stage,r.archivedAtStage,r.failureReason,r.archiveReason,raw].some(v=>lost.test(String(v||'').trim()));
   if(lost.test(label)||lost.test(raw)||archivedLost){
-   const reason=[label,raw,r.failureReason].some(v=>normalize(v)==='Not Interested')?'Not Interested':String(r.failureReason||r.archiveReason||r.realEstateOutcome||'Other loss reasons').trim();
-   return 'lost:'+reason;
+   return 'lost:Lost';
   }
   const supplied=r===row?firstResult(row.filterKey,row.result):'';
-  if(r===row&&isLostResult(supplied))return supplied.startsWith('lost:')?supplied:'lost:'+supplied;
+  if(r===row&&isLostResult(supplied))return 'lost:Lost';
   if(status?.blocked)return normalize(label)||'No result yet';
   return raw||supplied||'No result yet';
  };
@@ -718,16 +711,16 @@ return {today,stamp,compact,state,classify,followupDate};})();
 </script>
 <script id="bnt-contact-workflow">
 window.bntContactWorkflow=(()=>{
- const common=['Busy','NR','NC','LB','Call Back','Interested','On Hold','Not Interested','Wrong Number','Lost'];
- const labels={NR:'No Response (NR)',NC:'Not Connected (NC)',LB:'Line Busy (LB)'};
+ const common=['LB','Call Back','Interested','Lost','Wrong Number'];
+ const labels={LB:'Line Busy (LB)',Lost:'Lost / Not Interested'};
  const milestones={
   buyer:{'Appointment Fixed':['Appointment'],'Presentation Done':['Presentation','buyer_presentation'],'Site Visit Done':['Site Visit','buyer_site_visit']},
   candidate:{'Interview Attended':['Interview Attended','candidate_interview_attended'],'BOM Attended':['BOM Attended','candidate_bom_attended'],'Joined':['Joined','candidate_joined'],'Site Visited':['Site Visited','candidate_marketer_visit'],'P20 Submitted':['P20 Submitted','candidate_p20'],'Presentation Done':['Presentation Done','candidate_presentation']}
  };
- const options=role=>[...common,...Object.keys(milestones[role]),...(role==='candidate'?['Not Suitable']:[])];
+ const options=role=>[...common,...Object.keys(milestones[role]),];
  const label=value=>labels[value]||value;
- const retry=value=>['Busy','NR','NC','LB'].includes(value);
- const terminal=value=>['Lost','Not Interested','Wrong Number','Not Suitable'].includes(value);
+ const retry=value=>value==='LB';
+ const terminal=value=>['Lost','Wrong Number'].includes(value);
  const dateAfter=(day,n)=>{const date=new Date(day+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+n);return date.toISOString().slice(0,10);};
  const stage=(role,value)=>milestones[role][value]?.[0]||(value==='Interested'?'Interested':'');
  const validDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T12:00:00Z'))&&new Date(value+'T12:00:00Z').toISOString().slice(0,10)===value;
@@ -747,9 +740,8 @@ window.bntContactWorkflow=(()=>{
   if(!date&&retry(result))date=dateAfter(day,3);
   if(date&&(!validDate(date)||date<day))return {error:'Enter the next follow-up date as today or later.'};
   if(result==='Call Back'&&!date)return {error:'Enter follow-up days or a date for Call Back.'};
-  const reason=result==='Lost'?String(draft.reason||'').trim():'';
   const note=String(draft.note||'').trim();
-  const detail=[result,reason,note].filter(Boolean).join(' · ');
+  const detail=[result,note].filter(Boolean).join(' · ');
   const entry='☎ '+(draft.direction==='IC'?'IC':'OC')+' '+stamp+': '+detail;
   const nextStage=stage(role,result);
   const updated={...record,notes:[record.notes,entry].filter(Boolean).join('\n'),
@@ -757,10 +749,9 @@ window.bntContactWorkflow=(()=>{
    lastOutcomeAt:at,followUpDate:date,followUpTime:date?draft.time||'':''};
   if(role==='buyer'){
    delete updated.followup;
-   updated.failureReason=result==='Not Interested'?'Not Interested':reason;
+   updated.failureReason=result==='Lost'?'Lost':'';
    updated.stageUpdatedAt=at;
    if(terminal(result))updated.stage=result==='Wrong Number'?'Wrong Number':'Lost';
-   else if(result==='On Hold')updated.stage='On Hold';
    else if(nextStage)updated.stage=nextStage;
    else if(['Lost','Wrong Number','On Hold'].includes(updated.stage))updated.stage='New';
   }else{
