@@ -255,8 +255,8 @@ window.bntDisplayPhone=value=>{const raw=String(value??'').trim();let d=raw.repl
 
 window.bntCandidateModel=(()=>{
  const milestones=['Interested','Interview Attended','BOM Attended','Joined','Site Visited','P20 Submitted','Presentation Done'];
- const results=['LB','Call Back',...milestones,'Lost','Wrong Number'];
- const normalize=v=>/^(Busy|NR|No Answer|No Response|Not Responding|NC|Not Connected|LB|Line Busy)$/i.test(v||'')?'LB':/^(NI|Not Interested|Lost|Not Suitable|Not Selected|Rejected|Failed|Dropped)$/i.test(v||'')?'Lost':/^Connected$/i.test(v||'')?'Interested':/^(On Hold|Hold|OH|Do Not Call|Archived|Closed)$/i.test(v||'')?'':v||'';
+ const results=['Busy','Call Back',...milestones,'Lost','Wrong Number'];
+ const normalize=v=>/^(Busy|NR|No Answer|No Response|Not Responding|NC|Not Connected|LB|Line Busy)$/i.test(v||'')?'Busy':/^(NI|Not Interested|Lost|Not Suitable|Not Selected|Rejected|Failed|Dropped)$/i.test(v||'')?'Lost':/^Connected$/i.test(v||'')?'Interested':/^(On Hold|Hold|OH|Do Not Call|Archived|Closed)$/i.test(v||'')?'':v||'';
  const excludedStatus=value=>/^(?:Lost|Inactive|Not Interested|NI|Not Suitable|Not Selected|Wrong Number|WN|On Hold|OH|Rejected|Failed|Dropped)$/i.test(String(value||'').trim());
  const inactive=c=>!!(c.archived||c.doNotCall||c.noContact||c.optOut)||(c.categories||[]).includes('purged')
   ||/^Inactive$/i.test(c.activityStatus||'')
@@ -271,15 +271,13 @@ window.bntCandidateModel=(()=>{
 
 window.bntFollowupResults=(()=>{
  const entries=[
-  ['LB','Line Busy','Busy','NR','No Response','No Answer','Not Responding','NC','Not Connected'],
+  ['LB','Busy','Line Busy','NR','No Response','No Answer','Not Responding','NC','Not Connected'],
   ['Lost','Lost / Not Interested','Not Interested','NI'],
   ['CB','Call Back','Callback'],
   ['INT','Interested','Connected','CON'],
   ['AP','Appointment Fixed'],
-  ['PD','Presentation Done'],
-  ['PR','Presentation Required'],
-  ['SVD','Site Visit Done','Site Visited'],
-  ['SV','Site Visit Planned'],
+  ['PD','Presentation','Presentation Done','PR','Presentation Required'],
+  ['SVD','Site Visit','Site Visit Done','Site Visited','SV','Site Visit Planned'],
   ['WN','Wrong Number']
  ];
  const lookup=new Map(entries.flatMap(([code,label,...aliases])=>
@@ -289,8 +287,7 @@ window.bntFollowupResults=(()=>{
  const legacy=value=>/^(?:Active|Inactive|Hot|Warm|Cold)$/i.test(text(value));
  const normalize=value=>{
   const raw=text(value),entry=lookup.get(raw.toLowerCase());
-  if(/^Site Visited$/i.test(raw))return 'Site Visited';
-  return legacy(raw)||/^(?:No result yet|On Hold|Hold|OH|Do Not Call|DNC|Archived|Closed|Inactive|Purged)$/i.test(raw)?'':entry?(entry.code==='LB'?'LB':entry.code==='INT'?'Interested':entry.code==='Lost'?'Lost':entry.label):raw;
+  return legacy(raw)||/^(?:No result yet|On Hold|Hold|OH|Do Not Call|DNC|Archived|Inactive|Purged)$/i.test(raw)?'':entry?(entry.code==='LB'?'Busy':entry.code==='INT'?'Interested':entry.code==='Lost'?'Lost':entry.label):raw;
  };
  const code=value=>{
   const raw=text(value);
@@ -301,6 +298,19 @@ window.bntFollowupResults=(()=>{
  return {legacy,normalize,code,legend};
 })();
 
+window.bntCanonicalResultChoice=choice=>{
+ const value=String(choice?.value??'').trim(),label=String(choice?.label??value).trim();
+ const lost=/^lost:/i.test(value)||/^(?:lost|lost \/ not interested|not interested|ni|failed|closed[ _-]lost|not selected|rejected|dropped|not suitable)$/i.test(value)||/^lost \/ not interested$/i.test(label);
+ if(lost)return {...choice,value:'Lost',label:'Lost'};
+ let canonical='';
+ if(/^(?:busy|lb|line busy|nr|no response|no answer|not responding|nc|not connected)$/i.test(value)||/^(?:busy|line busy|no response|no answer|not responding|not connected)$/i.test(label))canonical='Busy';
+ else if(/^(?:interested|int|connected|con)$/i.test(value)||/^(?:interested|connected)$/i.test(label))canonical='Interested';
+ else if(/^(?:presentation|pd|pr|presentation done|presentation required)$/i.test(value)||/^presentation(?: done|required)?$/i.test(label))canonical='Presentation';
+ else if(/^(?:site visit|sv|svd|site visit done|site visited|site visit planned)$/i.test(value)||/^site visit(?: done| planned)?$/i.test(label))canonical='Site Visit';
+ else if(/^closed$/i.test(value)||/^closed$/i.test(label))canonical='Closed';
+ else if(/^registration$/i.test(value)||/^registration$/i.test(label))canonical='Registration';
+ return canonical?{...choice,value:canonical,label:canonical}:null;
+};
 window.bntFilters=(()=>{
  const initial=()=>({query:'',includeInactive:false,team:null,source:null,stage:null,result:null,dateField:'contact',from:'',to:'',sort:'queue',ascending:true,skipNotes:false,highlightedOnly:false,candidate:{}});
  let state=initial(),sequence=0,queueDay='';const completed=new Map(),listeners=new Set();
@@ -321,7 +331,7 @@ window.bntFilters=(()=>{
   }
   return '';
 }
- const lostOnly='lost:*';
+ const lostOnly='Lost';
  const isLostResult=value=>/^lost:|^(?:NI|Not Interested|Lost|Failed|Closed[ _-]Lost|Not Selected|Rejected|Dropped|Not Suitable)$/i.test(String(value||'').trim());
  const legacyEngagement=window.bntFollowupResults.legacy;
  const resultKey=(row,role='Buyer')=>{
@@ -330,7 +340,7 @@ window.bntFilters=(()=>{
   const firstResult=(...values)=>values.map(normalize).find(Boolean)||'';
   if(role==='Candidate'){
    const result=firstResult(r.callOutcome,r.outcome,r.realEstateOutcome,r.status,row.filterKey,row.result);
-   if(isLostResult(result))return 'lost:Lost';
+   if(isLostResult(result))return 'Lost';
    return result||'No result yet';
   }
   const raw=firstResult(r.callOutcome,r.callStatus,r.outcome,legacyResult(r.notes),r.status);
@@ -338,10 +348,10 @@ window.bntFilters=(()=>{
   const lost=/^(?:Not Interested|NI|Lost|Failed|Closed[ _-]Lost|Not Selected|Rejected|Dropped)$/i;
   const archivedLost=r.archived&&[r.stage,r.archivedAtStage,r.failureReason,r.archiveReason,raw].some(v=>lost.test(String(v||'').trim()));
   if(lost.test(label)||lost.test(raw)||archivedLost){
-   return 'lost:Lost';
+   return 'Lost';
   }
   const supplied=r===row?firstResult(row.filterKey,row.result):'';
-  if(r===row&&isLostResult(supplied))return 'lost:Lost';
+  if(r===row&&isLostResult(supplied))return 'Lost';
   if(status?.blocked)return normalize(label)||'No result yet';
   return raw||supplied||'No result yet';
  };
@@ -450,13 +460,13 @@ window.bntFilters=(()=>{
  const emit=()=>{for(const fn of [...listeners])try{fn(copy(state));}catch(error){console.error('Shared filter refresh failed',error);}};
  function update(patch={},silent=false){
   const next={...state,...copy(patch)};
-  if(next.includeInactive===false&&patch.includeInactive===false&&next.result?.some(v=>/^lost:|^(?:On Hold|Wrong Number|Archived|Do Not Call|Closed)$/i.test(v)))next.result=null;
+  if(next.includeInactive===false&&patch.includeInactive===false&&next.result?.some(v=>/^lost:|^(?:Lost|On Hold|Wrong Number|Archived|Do Not Call|Closed)$/i.test(v)))next.result=null;
   if(JSON.stringify(next)===JSON.stringify(state))return false;
   const queryOnly=Object.keys(patch).length===1&&Object.prototype.hasOwnProperty.call(patch,'query');
   state=next;if(!silent){clearTimeout(queryTimer);if(queryOnly&&String(next.query||'').trim())queryTimer=setTimeout(emit,120);else emit();}return true;
  }
  function complete(id,role){if(queueDay!==today()){completed.clear();queueDay=today();}completed.set(role+':'+id,++sequence);state={...state,query:''};emit();}
- const label=(key)=>key==='team'&&state.team===null?'None selected':key==='result'&&state.result?.length===1&&state.result[0]===lostOnly?'Lost only':state[key]===null?'All':!state[key].length?'None':state[key].length===1?(state[key][0]||'Blank / Unassigned'):state[key].length+' selected';
+ const label=(key)=>key==='team'&&state.team===null?'None selected':key==='result'&&state.result?.length===1&&state.result[0]===lostOnly?'Lost':state[key]===null?'All':!state[key].length?'None':state[key].length===1?(state[key][0]||'Blank / Unassigned'):state[key].length+' selected';
  const describe=(role,applyDatesWithSearch=false,includeLostSearch=true)=>['Team: '+label('team'),'Source: '+label('source'),'Stage: '+label('stage'),'Result: '+label('result'),state.includeInactive?'Including excluded contacts':state.query.trim()&&includeLostSearch?'Working contacts and matching Lost records':'Working contacts only',state.query?'Search: '+state.query+(!applyDatesWithSearch?' (all dates)':''):'',(!state.query||applyDatesWithSearch)&&(state.from||state.to)?(state.dateField==='contact'?'Last contact':'Next follow-up')+': '+(state.from||'Any')+' to '+(state.to||'Any'):(!state.query?'All dates':''),state.highlightedOnly?'Highlighted only':'',state.skipNotes?'Without notes':'',role==='Candidate'&&Object.entries(state.candidate||{}).some(([key,value])=>value&&(key!=='activeFilter'||value!=='all'))?'Candidate detail filters':''].filter(Boolean).join(' · ');
  function personMatches(p,scope='all',overrides={}){
   const s={...state,...overrides},roles=scope==='all'?(p.roles||[]):[scope];
@@ -635,7 +645,8 @@ function state(b){
  if(/archived/i.test(vals))return {blocked:true,label:'Archived'};
  if(/do not call|\bdnc\b/i.test(vals))return {blocked:true,label:'Do Not Call'};
  if(/wrong number|\bWN\b/i.test(vals))return {blocked:true,label:'Wrong Number'};
- if(/inactive|\bwon\b|registration|closed/i.test(vals))return {blocked:true,label:'Closed'};
+ if(/registration/i.test(vals))return {blocked:true,label:'Registration'};
+ if(/inactive|\bwon\b|closed/i.test(vals))return {blocked:true,label:'Closed'};
  if(!b.lastOutcomeAt&&!b.stageUpdatedAt){const events=String(b.notes||'').split(/(?=\[\d{2}\/\d{2}\/\d{2}|(?:☎\s*(?:IC|OC)\s*)?\d{6}_\d{4}:)/).filter(x=>/archived|failed|not interested|on hold|lost|restored|stage changed|do not call/i.test(x));const last=events.at(-1)||'';
  if(/do not call|stop calling|never call/i.test(last))return {blocked:true,label:'Do Not Call'};
  if(/not interested|failed|\blost\b/i.test(last))return {blocked:true,label:'Lost'};
@@ -711,15 +722,15 @@ return {today,stamp,compact,state,classify,followupDate};})();
 </script>
 <script id="bnt-contact-workflow">
 window.bntContactWorkflow=(()=>{
- const common=['LB','Call Back','Interested','Lost','Wrong Number'];
- const labels={LB:'Line Busy (LB)',Lost:'Lost / Not Interested'};
+ const common=['Busy','Call Back','Interested','Lost','Wrong Number'];
+ const labels={Busy:'Busy',Lost:'Lost'};
  const milestones={
   buyer:{'Appointment Fixed':['Appointment'],'Presentation Done':['Presentation','buyer_presentation'],'Site Visit Done':['Site Visit','buyer_site_visit']},
   candidate:{'Interview Attended':['Interview Attended','candidate_interview_attended'],'BOM Attended':['BOM Attended','candidate_bom_attended'],'Joined':['Joined','candidate_joined'],'Site Visited':['Site Visited','candidate_marketer_visit'],'P20 Submitted':['P20 Submitted','candidate_p20'],'Presentation Done':['Presentation Done','candidate_presentation']}
  };
  const options=role=>[...common,...Object.keys(milestones[role]),];
  const label=value=>labels[value]||value;
- const retry=value=>value==='LB';
+ const retry=value=>value==='Busy';
  const terminal=value=>['Lost','Wrong Number'].includes(value);
  const dateAfter=(day,n)=>{const date=new Date(day+'T12:00:00Z');date.setUTCDate(date.getUTCDate()+n);return date.toISOString().slice(0,10);};
  const stage=(role,value)=>milestones[role][value]?.[0]||(value==='Interested'?'Interested':'');
@@ -2845,14 +2856,14 @@ body.a5-followup footer{height:6mm;margin-top:1mm;padding-bottom:.6mm}
       doc.getElementById('allStatusControl').hidden=true;doc.getElementById('allStatusControl').style.display='none';
       const menu=doc.createElement('details');menu.id='pdfResultMenu';const summary=doc.createElement('summary');summary.textContent='Result · All ▾';menu.append(summary);
       const panel=doc.createElement('div');panel.className='pdf-result-options';menu.append(panel);
-      const choices=options.resultChoices||[];
+      const rawChoices=options.resultChoices||[],seenChoices=new Set(),choices=rawChoices.map(window.bntCanonicalResultChoice).filter(choice=>{if(!choice||seenChoices.has(choice.value))return false;seenChoices.add(choice.value);return true;});
       const buttons=doc.createElement('div');
       for(const [label,checked] of [['All',true],['None',false]]){const button=doc.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>panel.querySelectorAll('input:not(#pdfHighlightedOnly)').forEach(c=>{c.checked=checked;c.indeterminate=false;});buttons.append(button);}panel.append(buttons);
-      const activeButton=doc.createElement('button');activeButton.type='button';activeButton.textContent='All except Lost';activeButton.onclick=()=>{panel.querySelectorAll('[data-result-choice]').forEach(c=>c.checked=!c.value.startsWith('lost:'));if(lostParent){lostParent.checked=false;lostParent.indeterminate=false;}};buttons.append(activeButton);
+      const activeButton=doc.createElement('button');activeButton.type='button';activeButton.textContent='All except Lost';activeButton.onclick=()=>{panel.querySelectorAll('[data-result-choice]').forEach(c=>c.checked=!window.bntFilters.isLostResult(c.value));if(lostParent){lostParent.checked=false;lostParent.indeterminate=false;}};buttons.append(activeButton);
       let lostParent=null;
       const syncParent=()=>{if(!lostParent)return;const children=[...panel.querySelectorAll('[data-lost-child]')];lostParent.checked=children.length>0&&children.every(c=>c.checked);lostParent.indeterminate=children.some(c=>c.checked)&&!lostParent.checked;};
       for(const choice of choices){
-        if(choice.value.startsWith('lost:')&&!lostParent){const label=doc.createElement('label');lostParent=doc.createElement('input');lostParent.type='checkbox';lostParent.checked=true;lostParent.onchange=()=>{panel.querySelectorAll('[data-lost-child]').forEach(c=>c.checked=lostParent.checked);lostParent.indeterminate=false;};label.append(lostParent,doc.createTextNode('Lost — all reasons'));panel.append(label);}
+        if(choice.value.startsWith('lost:')&&!lostParent){const label=doc.createElement('label');lostParent=doc.createElement('input');lostParent.type='checkbox';lostParent.checked=true;lostParent.onchange=()=>{panel.querySelectorAll('[data-lost-child]').forEach(c=>c.checked=lostParent.checked);lostParent.indeterminate=false;};label.append(lostParent,doc.createTextNode('Lost'));panel.append(label);}
         const label=doc.createElement('label'),input=doc.createElement('input');input.type='checkbox';input.checked=true;input.value=choice.value;input.dataset.resultChoice='1';
         if(choice.value.startsWith('lost:')){input.dataset.lostChild='1';label.style.paddingLeft='20px';input.onchange=syncParent;}
         label.append(input,doc.createTextNode(choice.label));panel.append(label);
@@ -2861,8 +2872,8 @@ body.a5-followup footer{height:6mm;margin-top:1mm;padding-bottom:.6mm}
       const applyButton=doc.createElement('button');applyButton.type='button';applyButton.textContent='Apply';applyButton.onclick=()=>{
         const boxes=[...panel.querySelectorAll('[data-result-choice]')],selected=boxes.filter(c=>c.checked).map(c=>c.value);
         highlightedOnly=highlightBox.checked;selectedResults=selected.length===boxes.length?null:new Set(selected);
-        const allLost=selected.length>0&&selected.every(v=>v.startsWith('lost:'))&&selected.length===choices.filter(c=>c.value.startsWith('lost:')).length;
-        resultDescription=selectedResults===null?'All':!selected.length?'None':allLost?'Lost — all reasons':selected.length===1?(choices.find(c=>c.value===selected[0])?.label||selected[0]):selected.length+' selected';
+        const allLost=selected.length===1&&selected[0]==='Lost';
+        resultDescription=selectedResults===null?'All':!selected.length?'None':allLost?'Lost':selected.length===1?(choices.find(c=>c.value===selected[0])?.label||selected[0]):selected.length+' selected';
         summary.textContent='Result · '+resultDescription+(highlightedOnly?' · ★':'')+' ▾';menu.open=false;readDates();
       };panel.append(applyButton);
       controls.prepend(menu);
@@ -2880,7 +2891,7 @@ body.a5-followup footer{height:6mm;margin-top:1mm;padding-bottom:.6mm}
 window.bntMountSharedPreview=function(w,options,role,refresh){
  const doc=w.document,filters=window.bntFilters,controls=doc.querySelector('.controls'),id=x=>doc.getElementById(x);
  id('allStatusControl').hidden=true;id('allStatusControl').style.display='none';
- const choices=key=>options.getChoices?.(key)||[];
+ const choices=key=>{const items=options.getChoices?.(key)||[];if(key!=='result')return items;const seen=new Set();return items.map(window.bntCanonicalResultChoice).filter(choice=>{if(!choice||seen.has(choice.value))return false;seen.add(choice.value);return true;});};
  const menus=new Map();
  function mountMenu(key,title,holder){
   const menu=doc.createElement('details');menu.className='bnt-shared-preview-menu';menu.id='pdfShared-'+key;
@@ -2892,14 +2903,14 @@ window.bntMountSharedPreview=function(w,options,role,refresh){
    let lostParent=null;
    const syncLost=()=>{if(!lostParent)return;const boxes=[...panel.querySelectorAll('[data-lost-child]')];lostParent.checked=boxes.length>0&&boxes.every(c=>c.checked);lostParent.indeterminate=boxes.some(c=>c.checked)&&!lostParent.checked;};
    for(const choice of items){
-    if(key==='result'&&choice.value.startsWith('lost:')&&!lostParent){const label=doc.createElement('label');lostParent=doc.createElement('input');lostParent.type='checkbox';lostParent.dataset.lostParent='1';lostParent.onchange=()=>{panel.querySelectorAll('[data-lost-child]').forEach(c=>c.checked=lostParent.checked);lostParent.indeterminate=false;};label.style.fontWeight='700';label.append(lostParent,doc.createTextNode('Lost — all reasons'));panel.append(label);}
+    if(key==='result'&&choice.value.startsWith('lost:')&&!lostParent){const label=doc.createElement('label');lostParent=doc.createElement('input');lostParent.type='checkbox';lostParent.dataset.lostParent='1';lostParent.onchange=()=>{panel.querySelectorAll('[data-lost-child]').forEach(c=>c.checked=lostParent.checked);lostParent.indeterminate=false;};label.style.fontWeight='700';label.append(lostParent,doc.createTextNode('Lost'));panel.append(label);}
     const label=doc.createElement('label'),box=doc.createElement('input');box.type='checkbox';box.value=choice.value;box.dataset.filterChoice='1';box.checked=s[key]===null?(key!=='team'&&(key!=='result'||s.includeInactive||!/^lost:|^(?:On Hold|Wrong Number|Archived|Do Not Call|Closed|Inactive|Purged|Joined|Not Selected|Rejected|Failed)$/i.test(choice.value))):(s[key].includes(choice.value)||key==='result'&&s.result.includes(filters.lostOnly)&&filters.isLostResult(choice.value));
     if(key==='result'&&choice.value.startsWith('lost:')){box.dataset.lostChild='1';label.style.paddingLeft='20px';box.onchange=syncLost;}
     label.append(box,doc.createTextNode(choice.label));panel.append(label);
    }
    syncLost();
    if(key==='result'){
-    const lostOnly=doc.createElement('button');lostOnly.type='button';lostOnly.textContent='Lost only';
+    const lostOnly=doc.createElement('button');lostOnly.type='button';lostOnly.textContent='Lost';
     lostOnly.onclick=()=>{menu.open=false;filters.update({result:[filters.lostOnly],includeInactive:true});};buttons.append(lostOnly);
     const active=doc.createElement('button');active.type='button';active.textContent='All except Lost';active.onclick=()=>{panel.querySelectorAll('[data-filter-choice]').forEach(c=>c.checked=!filters.isLostResult(c.value));panel.dataset.includeAll='true';syncLost();};buttons.append(active);
    }
