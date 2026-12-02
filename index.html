@@ -2169,7 +2169,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
    if(item){item.dismissed=true;item.changedAt=Date.now();}
   });
  };
- function drawFollowups(){const d=date(),rows=followups();$('planFollowups').innerHTML=rows.length?`<p>${rows.length} due follow-up reminders</p>`+rows.map(({p,due,role,assigned})=>`<div class="plan-task ${role==='Buyer'?'bnt-followup-buyer':'bnt-followup-candidate'}"><div><b class="bnt-followup-name">${esc(p.name)}</b> · ${esc(monitorPhone(p.phone))} <span class="bnt-role-tag">${role}</span>${ownerBadge(assigned)}<div class="${due<d?'monitor-overdue':''}">${due<d?'Overdue '+days(due,d)+' days':'Due '+due} · ${due}</div></div><div class="followup-actions" data-follow-role="${role.toLowerCase()}"><button type="button" data-follow-call="${esc(p.id)}" title="${window.bntHasPhoneDialler()?'Call':'Copy number'}">${window.bntHasPhoneDialler()?'☎ Call':'Call / copy'}</button><button type="button" data-follow-wa="${esc(p.id)}" title="Open WhatsApp and record result">WA</button><button type="button" data-open-person="${esc(p.id)}" title="Record result and follow-up">Result</button><button type="button" data-follow-activity="${esc(p.id)}" title="Record an activity against this person">Activity</button></div></div>`).join(''):'<p>No dated follow-ups in this view.</p>';}
+ function drawFollowups(){const d=date(),rows=followups();$('planFollowups').innerHTML=rows.length?`<p>${rows.length} due follow-up reminders</p>`+rows.map(({p,due,role,assigned})=>`<div class="plan-task ${role==='Buyer'?'bnt-followup-buyer':'bnt-followup-candidate'}"><div><b class="bnt-followup-name">${esc(p.name)}</b> · ${esc(monitorPhone(p.phone))} <span class="bnt-role-tag">${role}</span>${ownerBadge(assigned)}<div class="${due<d?'monitor-overdue':''}">${due<d?'Overdue '+days(due,d)+' days':'Due '+due} · ${due}</div></div><div class="followup-actions" data-follow-role="${role.toLowerCase()}"><button type="button" data-follow-call="${esc(p.id)}" title="${window.bntHasPhoneDialler()?'Call person':'Open record to record call result'}">${window.bntHasPhoneDialler()?'☎ Call':'Record result'}</button><button type="button" data-follow-wa="${esc(p.id)}" title="Open WhatsApp and record result">WA</button>${window.bntHasPhoneDialler()?`<button type="button" data-open-person="${esc(p.id)}" title="Record result and follow-up">Result</button>`:''}<button type="button" data-follow-activity="${esc(p.id)}" title="Record an activity against this person">Activity</button></div></div>`).join(''):'<p>No dated follow-ups in this view.</p>';}
  function drawDailyTable(){
   const rows=activity.events(store).filter(e=>e.date===date()&&eventMatches(e));
   const totals=new Map();for(const e of rows){const k=e.kind;totals.set(k,(totals.get(k)||0)+qty(e));}
@@ -2303,7 +2303,11 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
    if(!digits){message('No phone number available for '+p.name);return;}
    // Open external contact immediately during the user click (avoids popup blockers).
    if(wa){window.open('https://wa.me/'+(digits.length===10?'91':'')+digits,'_blank','noopener,noreferrer');window.bntRecordWhatsAppOpen?.(p.phone||digits,role);}
-   else {markPending(p,'Call',role);void window.bntUsePhone(p[role]?.phone||p.phone||digits);return;}
+   else {
+    markPending(p,'Call',role);
+    if(!window.bntHasPhoneDialler()){openMonitorPerson(id,role);return;}
+    void window.bntUsePhone(p[role]?.phone||p.phone||digits);return;
+   }
   }
   openMonitorPerson(id,role);
  };
